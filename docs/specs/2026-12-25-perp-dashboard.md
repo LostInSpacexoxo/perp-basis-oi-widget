@@ -26,3 +26,5 @@ Coinbase discovery recognizes funded CDE perpetual-style contracts and explicit 
 The server projects selections from one shared snapshot. Static export saves a snapshot or supplied fixture and ships the same decimal projection for browser-side selections. OKX rolling volume uses quote turnover from 288 consecutive completed five-minute candles.
 
 Ship compiled release files in Git so GitHub installs can run the CLI without compiling during package installation. Test the Git installation from a local repository and isolated prefix.
+
+Use the prebuild lifecycle for compilation and declare an empty build event. This keeps `npm run build` as the development entry point. npm's Git fetcher treats a nonempty build script as a request to prepare a dependency, even if the repository already contains dist. During a global install that nested npm invocation can link the global executable to a temporary clone that npm then deletes.
