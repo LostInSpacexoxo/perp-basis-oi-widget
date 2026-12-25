@@ -1,0 +1,20 @@
+# Perpetual futures dashboard v0.1.0
+
+## Goal
+
+Embed public open interest, premium and basis metrics for BTC, ETH, SOL and user-selected assets across ten perpetual venues.
+
+## Decisions
+
+- Use the pinned public SDK clients and normalize contract-denominated OI using the instrument specification. Use a venue-native spot reference when available. Report missing prices or volume as null.
+- Serialize decimal measurements as strings. Weight each aggregate by the OI of venues reporting that metric. Return unavailable rows and contextual errors for individual failures.
+- Share the engine between a bounded refresh cache on the local server and the snapshot CLI. Serve the same plain browser assets for script, iframe and static embedding.
+- Keep production exchange calls behind an explicitly invoked application or opted-in probe. Use stubbed SDKs and loopback HTTP for verification.
+
+## Acceptance criteria
+
+All ten adapters select perpetual instruments, preserve units and expose comparable USD metrics. The dashboard supports filtering, sorting, views, responsive layouts and themes. The CLI serves, snapshots and exports portable assets. Package installation exposes an executable CLI, typed ESM exports and browser assets.
+
+## Test plan
+
+Exercise SDK-shaped fixtures for each venue, decimal calculations, missing data and isolated errors, loopback HTTP routes and browser interactions. Run typecheck, build, Prettier, offline tests, packed installation checks and the live probe opt-in guard. Verify the GitHub install path has a build lifecycle.
