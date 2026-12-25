@@ -1,0 +1,13 @@
+import { USDMClient, MainClient } from "binance";
+import { RestClientV5 } from "bybit-api";
+import { RestClient as Gate } from "gateio-api";
+import { FuturesClient, SpotClient } from "kucoin-api";
+import { RestClientV2 } from "bitget-api";
+import { RestClient as Okx } from "okx-api";
+import { type Reader } from "../model.js";
+export declare function gateio(client?: Gate): Reader;
+export declare function kucoin(client?: FuturesClient, spot?: SpotClient): Reader;
+export declare function binance(client?: USDMClient, spot?: MainClient): Reader;
+export declare function bybit(client?: RestClientV5): Reader;
+export declare function bitget(client?: RestClientV2): Reader;
+export declare function okx(client?: Okx): Reader;

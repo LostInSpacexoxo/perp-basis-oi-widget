@@ -26,7 +26,6 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
-    "prepare": "npm run build",
     "lint": "prettier --check .",
     "test": "npm run build && node --test test/*.test.js",
     "test:live": "node scripts/live.js",

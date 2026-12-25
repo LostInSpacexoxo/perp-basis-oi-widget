@@ -1,0 +1,119 @@
+import { Decimal } from "./decimal.js";
+export const D = Decimal.clone({ precision: 64 });
+export const exchanges = [
+    "gateio",
+    "kucoin",
+    "coinbase",
+    "hyperliquid",
+    "kraken",
+    "htx",
+    "binance",
+    "bybit",
+    "okx",
+    "bitget",
+];
+export function selection(options = {}) {
+    const symbols = [
+        ...new Set((options.symbols ?? ["BTC", "ETH", "SOL"]).map((s) => s.trim().toUpperCase())),
+    ];
+    const venues = [
+        ...new Set((options.exchanges ?? exchanges).map((s) => s.trim().toLowerCase())),
+    ];
+    if (!symbols.length ||
+        symbols.length > 32 ||
+        symbols.some((s) => !/^[A-Z0-9]{1,20}$/.test(s)))
+        throw new Error("Expected 1–32 alphanumeric asset symbols");
+    if (!venues.length || venues.some((v) => !exchanges.includes(v)))
+        throw new Error("Unknown or empty exchange selection");
+    return { symbols, exchanges: venues };
+}
+function decimal(value, positive = false) {
+    if (value == null || value === "")
+        return null;
+    const n = new D(value);
+    if (!n.isFinite() || n.isNegative())
+        throw new Error("Invalid market measurement");
+    return positive && n.isZero() ? null : n;
+}
+export function normalize(q) {
+    const contracts = decimal(q.openInterestContracts), size = decimal(q.contractSize, true);
+    const base = decimal(q.openInterestBase) ?? (contracts && size && contracts.times(size));
+    const mark = decimal(q.markPrice, true), index = decimal(q.indexPrice, true), last = decimal(q.lastPrice, true), spot = decimal(q.spotPrice, true);
+    const valuation = mark ?? last;
+    const usd = decimal(q.openInterestUsd) ?? (base && valuation && base.times(valuation));
+    if (!usd)
+        throw new Error("Open interest or valuation price unavailable");
+    const volume = decimal(q.volume24hUsd);
+    const bps = (price, ref) => price && ref ? price.minus(ref).times(10000).div(ref).toFixed() : null;
+    return {
+        instrument: q.instrument,
+        openInterestBase: base?.toFixed() ?? null,
+        openInterestContracts: contracts?.toFixed() ?? null,
+        contractSize: size?.toFixed() ?? null,
+        openInterestUsd: usd.toFixed(),
+        markPrice: mark?.toFixed() ?? null,
+        indexPrice: index?.toFixed() ?? null,
+        lastPrice: last?.toFixed() ?? null,
+        spotPrice: spot?.toFixed() ?? null,
+        volume24hUsd: volume?.toFixed() ?? null,
+        markIndexDeviationBps: bps(mark, index),
+        spotPerpBasisBps: bps(last, spot),
+        volumeToOiRatio: volume && !usd.isZero() ? volume.div(usd).toFixed() : null,
+    };
+}
+export function summarize(symbol, rows) {
+    const available = rows.filter((r) => r.status === "available");
+    const total = available.reduce((sum, r) => sum.plus(r.openInterestUsd), new D(0));
+    const weighted = (key) => {
+        let weights = new D(0), sum = new D(0);
+        for (const row of available) {
+            const value = row[key];
+            if (value === null)
+                continue;
+            weights = weights.plus(row.openInterestUsd);
+            sum = sum.plus(new D(value).times(row.openInterestUsd));
+        }
+        return weights.isZero() ? null : sum.div(weights).toFixed();
+    };
+    const basis = available.flatMap((r) => r.spotPerpBasisBps === null ? [] : [r.spotPerpBasisBps]);
+    return {
+        symbol,
+        aggregate: {
+            totalOpenInterestUsd: total.toFixed(),
+            respondingVenues: available.length,
+            weightedMarkIndexDeviationBps: weighted("markIndexDeviationBps"),
+            weightedSpotPerpBasisBps: weighted("spotPerpBasisBps"),
+            basisDispersionBps: basis.length >= 2
+                ? D.max(...basis)
+                    .minus(D.min(...basis))
+                    .toFixed()
+                : null,
+        },
+        venues: rows.map((r) => r.status === "unavailable"
+            ? r
+            : {
+                ...r,
+                oiSharePct: total.isZero()
+                    ? null
+                    : new D(r.openInterestUsd).times(100).div(total).toFixed(),
+            }),
+    };
+}
+export function project(data, config) {
+    return {
+        timestamp: data.timestamp,
+        symbols: config.symbols.map((symbol) => {
+            const found = data.symbols.find((s) => s.symbol === symbol);
+            if (!found)
+                throw new Error("Symbol outside dashboard selection");
+            return summarize(symbol, config.exchanges.map((exchange) => {
+                const row = found.venues.find((r) => r.exchange === exchange);
+                if (!row)
+                    throw new Error("Exchange outside dashboard selection");
+                return row;
+            }));
+        }),
+        errors: data.errors.filter((e) => config.symbols.includes(e.symbol) &&
+            config.exchanges.includes(e.exchange)),
+    };
+}
