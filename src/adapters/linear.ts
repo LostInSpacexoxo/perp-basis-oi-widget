@@ -5,7 +5,7 @@ import { FuturesClient, SpotClient } from "kucoin-api";
 import { RestClientV2 } from "bitget-api";
 import { RestClient as Okx } from "okx-api";
 import { network, optional, requireMarket } from "./common.js";
-import type { Reader } from "../model.js";
+import { D, type Reader } from "../model.js";
 
 export function gateio(client = new Gate({}, network)): Reader {
   return async (asset) => {
@@ -143,17 +143,40 @@ export function okx(client = new Okx({}, network)): Reader {
     const pair = asset + "-USDT",
       instId = pair + "-SWAP",
       params = { instId, instType: "SWAP" };
-    const [interests, marks, indexes, tickers, spot] = await Promise.all([
-      client.getOpenInterest(params),
-      client.getMarkPrice(params),
-      client.getIndexTickers({ instId: pair }),
-      client.getTicker({ instId }),
-      optional(async () => (await client.getTicker({ instId: pair }))[0]?.last),
-    ]);
+    const [interests, marks, indexes, tickers, volume, spot] =
+      await Promise.all([
+        client.getOpenInterest(params),
+        client.getMarkPrice(params),
+        client.getIndexTickers({ instId: pair }),
+        client.getTicker({ instId }),
+        optional(async () => {
+          // volCcy24h on a SWAP ticker is base volume. Sum quote turnover
+          // over the most recent 24h ending at a completed five-minute bar.
+          const candles = await client.getCandles({
+            instId,
+            bar: "5m",
+            limit: "289",
+          });
+          const bars = candles
+            .filter((c) => c[8] === "1")
+            .sort((a, b) => Number(b[0]) - Number(a[0]))
+            .slice(0, 288);
+          if (
+            bars.length !== 288 ||
+            bars.some(
+              (c, i) =>
+                i > 0 && Number(bars[i - 1][0]) - Number(c[0]) !== 300000,
+            )
+          )
+            return null;
+          return bars.reduce((sum, c) => sum.plus(c[7]), new D(0)).toFixed();
+        }),
+        optional(
+          async () => (await client.getTicker({ instId: pair }))[0]?.last,
+        ),
+      ]);
     const oi = requireMarket(interests[0]),
       t = requireMarket(tickers[0]);
-    // For swaps volCcy24h is base volume. The 1D rolling candle endpoint
-    // provides quote turnover only for calendar bars, so value base volume at last.
     return {
       instrument: instId,
       openInterestBase: oi.oiCcy,
@@ -162,13 +185,8 @@ export function okx(client = new Okx({}, network)): Reader {
       markPrice: marks[0]?.markPx,
       indexPrice: indexes[0]?.idxPx,
       lastPrice: t.last,
-      volume24hUsd: baseTurnover(t.volCcy24h, t.last),
+      volume24hUsd: volume,
       spotPrice: spot,
     };
   };
-}
-import { Decimal } from "decimal.js";
-const D = Decimal.clone({ precision: 64 });
-export function baseTurnover(volume: string, price: string) {
-  return volume && price ? new D(volume).times(price).toFixed() : null;
 }

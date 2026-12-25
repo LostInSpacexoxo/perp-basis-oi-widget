@@ -1,6 +1,6 @@
 import { Decimal } from "./decimal.js";
+export const D = Decimal.clone({ precision: 64 });
 
-const D = Decimal.clone({ precision: 64 });
 export const exchanges = [
   "gateio",
   "kucoin",

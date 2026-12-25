@@ -183,6 +183,19 @@ const clients = {
     }),
   }),
   okx: linear.okx({
+    getCandles: returns(
+      Array.from({ length: 289 }, (_, i) => [
+        String(300000 * i),
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        i === 0 ? "199" : "0",
+        i === 288 ? "0" : "1",
+      ]),
+    ),
     getOpenInterest: returns([{ oi: "200", oiCcy: oi, oiUsd: "200.5" }]),
     getMarkPrice: returns([{ markPx: mark }]),
     getIndexTickers: returns([{ idxPx: index }]),
