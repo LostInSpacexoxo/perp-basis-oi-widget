@@ -288,3 +288,42 @@ test("Coinbase falls back to active linear global perpetual when list contains o
   );
   assert.equal(normalize(await read("BTC")).openInterestUsd, "200.5");
 });
+test("Coinbase uses a complete perpetual quote without combining prices across contracts", async () => {
+  const listing = {
+    ...product,
+    future_product_details: {
+      ...product.future_product_details,
+      mark_price: undefined,
+    },
+  };
+  const globalMarket = {
+    instrument_name: "BTC_USDC-PERPETUAL",
+    base_currency: "BTC",
+    quote_currency: "USDC",
+    kind: "future",
+    is_active: true,
+    settlement_period: "perpetual",
+    instrument_type: "linear",
+  };
+  const read = coinbase(
+    {
+      getPublicProducts: returns({ products: [listing], num_products: 1 }),
+      getPublicProduct: async ({ product_id }) =>
+        product_id === "BTC-USD" ? { price: spot } : listing,
+    },
+    {
+      getInstruments: returns([globalMarket]),
+      getTicker: returns({
+        open_interest: "5",
+        mark_price: "90",
+        index_price: "100",
+        last_price: "89",
+        stats: { volume_usd: "300" },
+      }),
+    },
+  );
+  const row = normalize(await read("BTC"));
+  assert.equal(row.instrument, globalMarket.instrument_name);
+  assert.equal(row.openInterestUsd, "450");
+  assert.equal(row.markIndexDeviationBps, "-1000");
+});

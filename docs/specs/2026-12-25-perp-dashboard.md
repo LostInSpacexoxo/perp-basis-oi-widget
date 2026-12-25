@@ -21,7 +21,7 @@ Exercise SDK-shaped fixtures for each venue, decimal calculations, missing data 
 
 ## Implementation notes
 
-Coinbase discovery recognizes funded CDE perpetual-style contracts and explicit CDE/INTX perpetuals. The pinned SDK also provides public Global Derivatives discovery if those products lack usable OI. Leave unpublished mark or index prices empty. Use reported USD notional when present, otherwise value base OI at mark or last trade.
+Coinbase discovery recognizes funded CDE perpetual-style contracts and explicit CDE/INTX perpetuals. The pinned SDK also provides public Global Derivatives discovery if those products lack usable OI, mark or index. Retain the partial CDE/INTX row if Global Derivatives is unavailable. Leave unpublished mark or index prices empty. Use reported USD notional when present, otherwise value base OI at mark or last trade.
 
 The server projects selections from one shared snapshot. Static export saves a snapshot or supplied fixture and ships the same decimal projection for browser-side selections. OKX rolling volume uses quote turnover from 288 consecutive completed five-minute candles.
 

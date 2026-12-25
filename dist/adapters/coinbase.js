@@ -37,31 +37,7 @@ export function coinbase(client = new CBAdvancedTradeClient({}, network), global
         }
     });
     const globalMarkets = once(() => global.getInstruments({ currency: "any", kind: "future", expired: false }));
-    return async (symbol) => {
-        const spot = optional(async () => (await client.getPublicProduct({ product_id: symbol + "-USD" })).price);
-        const products = await optional(discover);
-        const listed = products?.find((p) => isPerpetual(p, symbol));
-        if (listed) {
-            const product = (await optional(() => client.getPublicProduct({ product_id: listed.product_id }))) ?? listed;
-            const d = {
-                ...listed.future_product_details,
-                ...product.future_product_details,
-            };
-            const oi = d.open_interest || d.perpetual_details?.open_interest;
-            if (oi && d.contract_size && product.price)
-                return {
-                    instrument: product.product_id,
-                    openInterestContracts: oi,
-                    contractSize: d.contract_size,
-                    markPrice: d.mark_price,
-                    indexPrice: d.index_price,
-                    lastPrice: product.price,
-                    volume24hUsd: product.approximate_quote_24h_volume,
-                    spotPrice: await spot,
-                };
-        }
-        // The pinned client also supports the successor to INTX. Select linear
-        // perpetuals by metadata so ticker OI is denominated in base units.
+    const globalQuote = async (symbol) => {
         const market = requireMarket((await globalMarkets()).find((i) => i.base_currency === symbol &&
             i.is_active &&
             i.kind === "future" &&
@@ -78,7 +54,40 @@ export function coinbase(client = new CBAdvancedTradeClient({}, network), global
             indexPrice: t.index_price,
             lastPrice: t.last_price,
             volume24hUsd: t.stats.volume_usd,
-            spotPrice: await spot,
         };
+    };
+    return async (symbol) => {
+        const spot = optional(async () => (await client.getPublicProduct({ product_id: symbol + "-USD" })).price);
+        const products = await optional(discover);
+        let partial;
+        for (const listed of products?.filter((p) => isPerpetual(p, symbol)) ??
+            []) {
+            const product = (await optional(() => client.getPublicProduct({ product_id: listed.product_id }))) ?? listed;
+            const d = {
+                ...listed.future_product_details,
+                ...product.future_product_details,
+            };
+            const oi = d.open_interest || d.perpetual_details?.open_interest;
+            if (!oi || !d.contract_size || !product.price)
+                continue;
+            const quote = {
+                instrument: product.product_id,
+                openInterestContracts: oi,
+                contractSize: d.contract_size,
+                markPrice: d.mark_price,
+                indexPrice: d.index_price,
+                lastPrice: product.price,
+                volume24hUsd: product.approximate_quote_24h_volume,
+            };
+            if (quote.markPrice && quote.indexPrice)
+                return { ...quote, spotPrice: await spot };
+            partial ??= quote;
+        }
+        // Keep instrument prices and OI together. A local listing can lack a
+        // public mark; retain it if the successor to INTX also lacks a quote.
+        const quote = partial
+            ? ((await optional(() => globalQuote(symbol))) ?? partial)
+            : await globalQuote(symbol);
+        return { ...quote, spotPrice: await spot };
     };
 }
